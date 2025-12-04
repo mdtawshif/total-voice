@@ -1,0 +1,2 @@
+-- DropIndex
+-- DROP INDEX `city_area` ON `area_code_city_states`;

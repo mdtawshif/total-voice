@@ -1,0 +1,26 @@
+-- AlterTable
+ALTER TABLE `billing_packages` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';
+
+-- AlterTable
+ALTER TABLE `contacts` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';
+
+-- AlterTable
+ALTER TABLE `global_user_settings` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';
+
+-- AlterTable
+ALTER TABLE `notification_settings` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';
+
+-- AlterTable
+ALTER TABLE `user_card_infos` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';
+
+-- AlterTable
+ALTER TABLE `user_packages` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';
+
+-- AlterTable
+ALTER TABLE `user_packages_histories` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL;
+
+-- AlterTable
+ALTER TABLE `user_settings` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';
+
+-- AlterTable
+ALTER TABLE `virtual_number_assignments` MODIFY `status` ENUM('ACTIVE', 'INACTIVE', 'DELETED', 'TRIALING') NOT NULL DEFAULT 'ACTIVE';

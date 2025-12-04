@@ -1,0 +1,916 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// Represents a billing package with pricing and credit details
+model BillingPackage {
+  id                   BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  name                 String        @db.VarChar(191)
+  status               PackageStatus @default(ACTIVE)
+  cyclePeriod          CyclePeriod   @map("cycle_period")
+  chargeAmount         Decimal       @map("charge_amount") @db.Decimal(12, 2)
+  costPerVirtualNumber Decimal       @default(0.00) @map("cost_per_virtual_number") @db.Decimal(12, 2)
+  costPerCallMinute    Decimal       @default(0.00) @map("cost_per_call_minute") @db.Decimal(12, 2)
+  allowNegativeBalance Int           @default(0) @map("allow_negative_balance")
+  trialFreeCredit      Int           @default(0) @map("trial_free_credit")
+  maxUsers             Int?          @default(0) @map("max_users")
+  description          String?       @db.Text
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  userPackages            UserPackage[]             @relation("BillingPackageToUserPackage")
+  userTransactions        UserTransaction[]         @relation("BillingPackageToUserTransaction")
+  userAutoRechargeHistory UserAutoRechargeHistory[] @relation("BillingPackageToUserAutoRechargeHistory")
+  userPackagesHistories   UserPackagesHistory[]     @relation("BillingPackageToUserPackagesHistory") // Added opposite relation
+  userPackageRenewHistory UserPackageRenewHistory[] @relation("BillingPackageToUserPackageRenewHistory")
+
+  @@unique([name], name: "ux_bp_name")
+  @@map("billing_packages")
+}
+
+// Represents a user in the system
+model User {
+  id                     BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  parentId               BigInt?            @map("parent_id") @db.UnsignedBigInt
+  teamId                 BigInt?            @map("team_id") @db.UnsignedBigInt
+  status                 UserStatus         @default(ACTIVE)
+  firstName              String             @map("first_name") @db.VarChar(191)
+  lastName               String?            @map("last_name") @db.VarChar(191)
+  email                  String             @unique @db.VarChar(191)
+  password               String             @db.VarChar(191)
+  rawPassword            String?            @map("raw_password") @db.VarChar(191)
+  phone                  String?            @db.VarChar(191)
+  currentCreditAmount    Decimal            @default(0.00) @map("current_credit_amount") @db.Decimal(12, 2)
+  roleId                 BigInt             @map("role_id") @db.UnsignedBigInt
+  autoRecharge           AutoRechargeStatus @default(YES)
+  autoRechargeAmount     Float              @default(25.00)
+  minimumCreditThreshold BigInt?            @default(10)
+  negativeCreditDate     DateTime?          @map("negative_credit_date")
+  isEmailVerified        YesNo              @default(NO) @map("is_mail_verified")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+
+  team                     Team?                     @relation("TeamMembers", fields: [teamId], references: [id], onDelete: Restrict, map: "fk_users_team")
+  role                     Role                      @relation("UserToRole", fields: [roleId], references: [id], onDelete: Restrict, map: "fk_users_role")
+  userPackages             UserPackage[]             @relation("UserToUserPackage")
+  userPackagesHistory      UserPackagesHistory[]     @relation("UserToUserPackagesHistory")
+  virtualNumbers           VirtualNumber[]           @relation("UserToVirtualNumber")
+  virtualNumberAssignments VirtualNumberAssignment[] @relation("UserToVirtualNumberAssignment")
+  contacts                 Contact[]                 @relation("UserToContact")
+  callFlows                CallFlow[]                @relation("UserToCallFlow")
+  callLogs                 CallLog[]                 @relation("UserToCallLog")
+  userTransactions         UserTransaction[]         @relation("UserToUserTransaction")
+  userCardInfos            UserCardInfo[]            @relation("UserToUserCardInfo")
+  userAutoRechargeHistory  UserAutoRechargeHistory[] @relation("UserToUserAutoRechargeHistory")
+  userPackageRenewHistory  UserPackageRenewHistory[] @relation("UserToUserPackageRenewHistory")
+  userSettings             UserSetting[]             @relation("UserToUserSetting")
+
+  @@index([parentId], name: "idx_users_parent")
+  @@index([teamId], name: "idx_users_team")
+  @@index([roleId], name: "idx_users_role")
+  @@map("users")
+}
+
+// Represents a role assigned to users
+model Role {
+  id        BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  name      String     @unique @db.VarChar(191)
+  status    RoleStatus @default(ACTIVE)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  users User[] @relation("UserToRole")
+
+  @@map("roles")
+}
+
+// Represents a team with an owner and members
+model Team {
+  id        BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  ownerId   BigInt     @map("owner_id") @db.UnsignedBigInt
+  name      String     @db.VarChar(191)
+  status    TeamStatus @default(ACTIVE)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  users                    User[]                    @relation("TeamMembers")
+  userPackages             UserPackage[]             @relation("TeamToUserPackage")
+  userPackagesHistory      UserPackagesHistory[]     @relation("TeamToUserPackagesHistory")
+  virtualNumbers           VirtualNumber[]           @relation("TeamToVirtualNumber")
+  virtualNumberAssignments VirtualNumberAssignment[] @relation("TeamToVirtualNumberAssignment")
+  contacts                 Contact[]                 @relation("TeamToContact")
+  callFlows                CallFlow[]                @relation("TeamToCallFlow")
+  callLogs                 CallLog[]                 @relation("TeamToCallLog")
+  userTransactions         UserTransaction[]         @relation("TeamToUserTransaction")
+  userCardInfos            UserCardInfo[]            @relation("TeamToUserCardInfo")
+  userSettings             UserSetting[]             @relation("TeamToUserSetting")
+  userAutoRechargeHistory  UserAutoRechargeHistory[] @relation("TeamToUserAutoRechargeHistory")
+  userPackageRenewHistory  UserPackageRenewHistory[] @relation("TeamToUserPackageRenewHistory")
+
+  @@unique([ownerId, name], name: "unique_owner_name")
+  @@index([ownerId], name: "idx_teams_owner")
+  @@map("teams")
+}
+
+// Represents a user's subscription to a billing package
+model UserPackage {
+  id                     BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  userId                 BigInt             @map("user_id") @db.UnsignedBigInt
+  teamId                 BigInt?            @map("team_id") @db.UnsignedBigInt
+  packageId              BigInt             @map("package_id") @db.UnsignedBigInt
+  status                 PackageStatus      @default(ACTIVE)
+  startDate              DateTime           @map("start_date")
+  nextBillingDate        DateTime           @map("next_billing_date")
+  trialMode              AutoRechargeStatus @default(NO) @map("trial_mode")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+  message                String?            @map("message") @db.VarChar(255)
+  providerSubscriptionId String?            @map("provider_subscription_id") @db.VarChar(191)
+  trialStart             DateTime?          @map("trial_start") @db.DateTime(3)
+  trialEnd               DateTime?          @map("trial_end") @db.DateTime(3)
+
+  user      User                  @relation("UserToUserPackage", fields: [userId], references: [id], onDelete: Cascade, map: "fk_up_user")
+  team      Team?                 @relation("TeamToUserPackage", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_up_team")
+  package   BillingPackage        @relation("BillingPackageToUserPackage", fields: [packageId], references: [id], onDelete: Restrict, map: "fk_up_package")
+  histories UserPackagesHistory[] @relation("UserPackageToUserPackagesHistory")
+
+  @@index([userId], name: "idx_up_user")
+  @@index([teamId], name: "idx_up_team")
+  @@index([packageId], name: "idx_up_package")
+  @@map("user_packages")
+}
+
+// Tracks history of user package changes
+model UserPackagesHistory {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  userPackageId   BigInt        @map("user_package_id") @db.UnsignedBigInt
+  userId          BigInt        @map("user_id") @db.UnsignedBigInt
+  teamId          BigInt?       @map("team_id") @db.UnsignedBigInt
+  packageId       BigInt        @map("package_id") @db.UnsignedBigInt
+  status          PackageStatus
+  startDate       DateTime      @map("start_date")
+  nextBillingDate DateTime      @map("next_billing_date")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  userPackage UserPackage    @relation("UserPackageToUserPackagesHistory", fields: [userPackageId], references: [id], onDelete: Cascade, map: "fk_uph_user_package")
+  user        User           @relation("UserToUserPackagesHistory", fields: [userId], references: [id], onDelete: Cascade, map: "fk_uph_user")
+  team        Team?          @relation("TeamToUserPackagesHistory", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_uph_team")
+  package     BillingPackage @relation("BillingPackageToUserPackagesHistory", fields: [packageId], references: [id], onDelete: Restrict, map: "fk_uph_package")
+
+  @@index([userPackageId], name: "idx_uph_up")
+  @@index([userId], name: "idx_uph_user")
+  @@index([teamId], name: "idx_uph_team")
+  @@index([packageId], name: "idx_uph_package")
+  @@map("user_packages_histories")
+}
+
+// Represents a virtual phone number
+model VirtualNumber {
+  id                      BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  userId                  BigInt         @map("user_id") @db.UnsignedBigInt
+  teamId                  BigInt?        @map("team_id") @db.UnsignedBigInt
+  callFlowId              BigInt?        @map("call_flow_id") @db.UnsignedBigInt
+  forwardNumber           String?        @map("forward_number") @db.VarChar(191)
+  campaignName            String         @map("campaign_name") @db.VarChar(191)
+  virtualNumber           String         @unique @map("virtual_number") @db.VarChar(191)
+  areaCode                String?        @map("area_code")
+  maturityThresholdValue  Decimal?       @map("maturity_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdValue Decimal?       @map("duplicate_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdUnit  DuplicateUnit? @map("duplicate_threshold_unit")
+  totalCalls              Int            @default(0) @map("total_calls")
+  totalRevenue            Decimal        @default(0.00) @map("total_revenue") @db.Decimal(12, 2)
+  totalCost               Decimal        @default(0.00) @map("total_cost") @db.Decimal(12, 2)
+  revenue                 Decimal        @default(0.00) @db.Decimal(12, 2)
+  cost                    Decimal        @default(0.00) @db.Decimal(12, 2)
+  sid                     String         @db.VarChar(191)
+  status                  VNStatus       @default(ACTIVE)
+  lastCallReceived        DateTime?      @map("last_call_received")
+  unrentStatus            YesNo          @default(NO) @map("unrent_status")
+  purchaseRequestId       BigInt?        @map("purchase_request_id") @db.UnsignedBigInt
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
+  nextBillingAt           DateTime       @map("next_billing_at")
+  state                   String?
+  country                 String?
+  numberType              String?        @map("number_type")
+
+  user        User                      @relation("UserToVirtualNumber", fields: [userId], references: [id], onDelete: Cascade, map: "fk_vn_user")
+  team        Team?                     @relation("TeamToVirtualNumber", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_vn_team")
+  callFlow    CallFlow?                 @relation("CallFlowToVirtualNumber", fields: [callFlowId], references: [id], onDelete: SetNull, map: "fk_vn_call_flow")
+  assignments VirtualNumberAssignment[] @relation("VirtualNumberToVirtualNumberAssignment")
+  callLogs    CallLog[]                 @relation("VirtualNumberToCallLog")
+
+  @@index([userId], name: "idx_vn_user")
+  @@index([teamId], name: "idx_vn_team")
+  @@index([callFlowId], name: "idx_vn_callflow")
+  @@index([forwardNumber], name: "idx_vn_forward_number")
+  @@map("virtual_numbers")
+}
+
+// Represents a request to purchase virtual numbers
+
+// Represents assignments of virtual numbers to users or teams
+model VirtualNumberAssignment {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  virtualNumberId BigInt        @map("virtual_number_id") @db.UnsignedBigInt
+  userId          BigInt        @map("user_id") @db.UnsignedBigInt
+  teamId          BigInt?       @map("team_id") @db.UnsignedBigInt
+  status          PackageStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  virtualNumber VirtualNumber @relation("VirtualNumberToVirtualNumberAssignment", fields: [virtualNumberId], references: [id], onDelete: Cascade, map: "fk_vna_virtual_number")
+  user          User          @relation("UserToVirtualNumberAssignment", fields: [userId], references: [id], onDelete: Cascade, map: "fk_vna_user")
+  team          Team?         @relation("TeamToVirtualNumberAssignment", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_vna_team")
+
+  @@index([virtualNumberId], name: "idx_vna_vn")
+  @@index([userId], name: "idx_vna_user")
+  @@index([teamId], name: "idx_vna_team")
+  @@map("virtual_number_assignments")
+}
+
+// Represents a contact associated with a user or team
+model Contact {
+  id                    BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  firstName             String?       @map("first_name") @db.VarChar(191)
+  lastName              String?       @map("last_name") @db.VarChar(191)
+  userId                BigInt        @map("user_id") @db.UnsignedBigInt
+  teamId                BigInt?       @map("team_id") @db.UnsignedBigInt
+  number                String        @db.VarChar(191)
+  referredVirtualNumber String        @map("referred_virtual_number") @db.VarChar(191)
+  log                   Json?
+  status                PackageStatus @default(ACTIVE)
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+
+  user     User      @relation("UserToContact", fields: [userId], references: [id], onDelete: Cascade, map: "fk_ct_user")
+  team     Team?     @relation("TeamToContact", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_ct_team")
+  callLogs CallLog[] @relation("ContactToCallLog") // Added opposite relation
+
+  @@index([userId], name: "idx_ct_user")
+  @@index([teamId], name: "idx_ct_team")
+  @@map("contacts")
+}
+
+// Represents a call flow configuration
+model CallFlow {
+  id                      BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  userId                  BigInt         @map("user_id") @db.UnsignedBigInt
+  teamId                  BigInt?        @map("team_id") @db.UnsignedBigInt
+  name                    String?        @db.VarChar(191)
+  forwardNumber           String?        @map("forward_number") @db.VarChar(191)
+  maturityThresholdValue  Decimal?       @map("maturity_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdValue Decimal?       @map("duplicate_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdUnit  DuplicateUnit? @map("duplicate_threshold_unit")
+  totalCalls              Int            @default(0) @map("total_calls")
+  totalRevenue            Decimal        @default(0.00) @map("total_revenue") @db.Decimal(12, 2)
+  totalCost               Decimal        @default(0.00) @map("total_cost") @db.Decimal(12, 2)
+  revenue                 Decimal        @default(0.00) @db.Decimal(12, 2)
+  cost                    Decimal        @default(0.00) @db.Decimal(12, 2)
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
+
+  user           User            @relation("UserToCallFlow", fields: [userId], references: [id], onDelete: Cascade, map: "fk_cf_user")
+  team           Team?           @relation("TeamToCallFlow", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_cf_team")
+  virtualNumbers VirtualNumber[] @relation("CallFlowToVirtualNumber")
+  callLogs       CallLog[]       @relation("CallFlowToCallLog")
+
+  @@index([userId], name: "idx_cf_user")
+  @@index([teamId], name: "idx_cf_team")
+  @@index([userId, forwardNumber], name: "idx_cf_user_forward_number") // ✅ composite index
+  @@map("call_flows")
+}
+
+// Represents a log of calls
+model CallLog {
+  id              BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  userId          BigInt?    @map("user_id") @db.UnsignedBigInt
+  teamId          BigInt?    @map("team_id") @db.UnsignedBigInt
+  contactId       BigInt?    @map("contact_id") @db.UnsignedBigInt
+  virtualNumberId BigInt?    @map("virtual_number_id") @db.UnsignedBigInt
+  callFlowId      BigInt?    @map("call_flow_id") @db.UnsignedBigInt
+  callStart       DateTime?  @map("call_start")
+  callDurationSec Int?       @map("call_duration_sec")
+  callerSource    String?    @map("caller_source") @db.VarChar(191)
+  callDestination String?    @map("call_destination") @db.VarChar(191)
+  forwardNumber   String?    @map("forward_number") @db.VarChar(191)
+  status          CallStatus @default(PENDING)
+  amount          Decimal?   @db.Decimal(12, 2)
+  callId          String?    @unique @map("call_id") @db.VarChar(191)
+  callType        String?    @map("call_type") @db.VarChar(191)
+  callerName      String?    @map("caller_name") @db.VarChar(191)
+  callingArea     String?    @map("calling_area") @db.VarChar(191)
+  isDuplicate     YesNo      @default(NO) @map("is_duplicate")
+  isMatured       YesNo      @default(NO) @map("is_matured")
+  revenue         Decimal    @default(0.00) @db.Decimal(12, 2)
+  callCost        Decimal    @default(0.00) @map("call_cost") @db.Decimal(12, 2)
+  perMinute       String?    @map("per_minute") @db.VarChar(191)
+  remoteIp        String?    @map("remote_ip") @db.VarChar(191)
+  trunkGroup      String?    @map("trunk_group") @db.VarChar(191)
+  callDate        DateTime   @map("call_date")
+  note            Json?
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  user          User?          @relation("UserToCallLog", fields: [userId], references: [id], onDelete: SetNull, map: "fk_cl_user")
+  team          Team?          @relation("TeamToCallLog", fields: [teamId], references: [id], onDelete: SetNull, map: "fk_cl_team")
+  contact       Contact?       @relation("ContactToCallLog", fields: [contactId], references: [id], onDelete: SetNull, map: "fk_cl_contact")
+  virtualNumber VirtualNumber? @relation("VirtualNumberToCallLog", fields: [virtualNumberId], references: [id], onDelete: SetNull, map: "fk_cl_virtual_number")
+  callFlow      CallFlow?      @relation("CallFlowToCallLog", fields: [callFlowId], references: [id], onDelete: SetNull, map: "fk_cl_call_flow")
+
+  @@index([userId], name: "idx_cl_user")
+  @@index([teamId], name: "idx_cl_team")
+  @@index([virtualNumberId], name: "idx_cl_vn")
+  @@index([callFlowId], name: "idx_cl_cf")
+  @@map("call_logs")
+}
+
+// Tracks the status of daily call log pulls
+model DailyCallLogPullStatus {
+  id        BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  date      DateTime   @unique
+  status    PullStatus @default(INCOMPLETE)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("daily_call_log_pull_status")
+}
+
+// Represents a financial transaction for a user
+model UserTransaction {
+  id              BigInt          @id @default(autoincrement()) @db.UnsignedBigInt
+  userId          BigInt          @map("user_id") @db.UnsignedBigInt
+  teamId          BigInt?         @map("team_id") @db.UnsignedBigInt
+  packageId       BigInt          @map("package_id") @db.UnsignedBigInt
+  callLogId       BigInt?         @map("call_log_id") @db.UnsignedBigInt
+  amount          Decimal         @db.Decimal(12, 2)
+  transactionType TransactionType @map("transaction_type")
+  transactionFor  TransactionFor? @map("transaction_for")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  user    User           @relation("UserToUserTransaction", fields: [userId], references: [id], onDelete: Cascade, map: "fk_ut_user")
+  team    Team?          @relation("TeamToUserTransaction", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_ut_team")
+  package BillingPackage @relation("BillingPackageToUserTransaction", fields: [packageId], references: [id], onDelete: Restrict, map: "fk_ut_package")
+
+  @@index([userId], name: "idx_ut_user")
+  @@index([teamId], name: "idx_ut_team")
+  @@index([packageId], name: "idx_ut_package")
+  @@map("user_transactions")
+}
+
+// Stores user payment card information
+model UserCardInfo {
+  id           BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  userId       BigInt        @map("user_id") @db.UnsignedBigInt
+  teamId       BigInt?       @map("team_id") @db.UnsignedBigInt
+  cardNumber   String        @map("card_number") @db.VarChar(191)
+  customerId   String?       @map("customer_id") @db.VarChar(191)
+  token        String?       @db.VarChar(191)
+  cardBrand    String?       @map("card_brand") @db.VarChar(50)
+  cardExpMonth Int?          @map("card_exp_month")
+  cardExpYear  Int?          @map("card_exp_year")
+  status       PackageStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  user                    User                      @relation("UserToUserCardInfo", fields: [userId], references: [id], onDelete: Cascade, map: "fk_uc_user")
+  team                    Team?                     @relation("TeamToUserCardInfo", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_uc_team")
+  userAutoRechargeHistory UserAutoRechargeHistory[] @relation("UserCardInfoToUserAutoRechargeHistory")
+  userPackageRenewHistory UserPackageRenewHistory[] @relation("UserCardInfoToUserPackageRenewHistory")
+
+  @@index([userId], name: "idx_uc_user")
+  @@index([teamId], name: "idx_uc_team")
+  @@map("user_card_infos")
+}
+
+// Stores notification settings
+model NotificationSetting {
+  id           BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  settingKey   String        @map("setting_key") @db.VarChar(191)
+  settingValue String        @map("setting_value") @db.VarChar(191)
+  status       PackageStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  @@unique([settingKey], name: "ux_ns_key")
+  @@map("notification_settings")
+}
+
+// Stores user-specific settings
+model UserSetting {
+  id           BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  userId       BigInt        @map("user_id") @db.UnsignedBigInt
+  teamId       BigInt?       @map("team_id") @db.UnsignedBigInt
+  settingKey   String        @map("setting_key") @db.VarChar(191)
+  settingValue String        @map("setting_value") @db.VarChar(191)
+  status       PackageStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  user User  @relation("UserToUserSetting", fields: [userId], references: [id], onDelete: Cascade, map: "fk_us_user")
+  team Team? @relation("TeamToUserSetting", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_us_team")
+
+  @@unique([userId, teamId, settingKey], name: "ux_us_key")
+  @@index([userId], name: "idx_us_user")
+  @@index([teamId], name: "idx_us_team")
+  @@map("user_settings")
+}
+
+// Tracks history of auto-recharge attempts
+model UserAutoRechargeHistory {
+  id           BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  userId       BigInt         @map("user_id") @db.UnsignedBigInt
+  teamId       BigInt?        @map("team_id") @db.UnsignedBigInt
+  cardInfoId   BigInt         @map("card_info_id") @db.UnsignedBigInt
+  packageId    BigInt         @map("package_id") @db.UnsignedBigInt
+  chargeAmount BigInt?        @map("charge_amount")
+  status       RechargeStatus @default(SUCCESS)
+  failReason   String?        @map("fail_reason") @db.VarChar(255)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  user     User           @relation("UserToUserAutoRechargeHistory", fields: [userId], references: [id], onDelete: Cascade, map: "fk_uarh_user")
+  team     Team?          @relation("TeamToUserAutoRechargeHistory", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_uarh_team")
+  cardInfo UserCardInfo   @relation("UserCardInfoToUserAutoRechargeHistory", fields: [cardInfoId], references: [id], onDelete: Restrict, map: "fk_uarh_card_info")
+  package  BillingPackage @relation("BillingPackageToUserAutoRechargeHistory", fields: [packageId], references: [id], onDelete: Restrict, map: "fk_uarh_package")
+
+  @@index([userId], name: "idx_uarh_user")
+  @@index([teamId], name: "idx_uarh_team")
+  @@index([cardInfoId], name: "idx_uarh_card_info")
+  @@index([packageId], name: "idx_uarh_package")
+  @@map("user_auto_recharge_histories")
+}
+
+model UserPackageRenewHistory {
+  id           BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  userId       BigInt         @map("user_id") @db.UnsignedBigInt
+  teamId       BigInt?        @map("team_id") @db.UnsignedBigInt
+  cardInfoId   BigInt         @map("card_info_id") @db.UnsignedBigInt
+  packageId    BigInt         @map("package_id") @db.UnsignedBigInt
+  chargeAmount BigInt?        @map("charge_amount")
+  status       RechargeStatus @default(SUCCESS)
+  failReason   String?        @map("fail_reason") @db.VarChar(255)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  user     User           @relation("UserToUserPackageRenewHistory", fields: [userId], references: [id], onDelete: Cascade, map: "fk_uprh_user")
+  team     Team?          @relation("TeamToUserPackageRenewHistory", fields: [teamId], references: [id], onDelete: Cascade, map: "fk_uprh_team")
+  cardInfo UserCardInfo   @relation("UserCardInfoToUserPackageRenewHistory", fields: [cardInfoId], references: [id], onDelete: Restrict, map: "fk_uprh_card_info")
+  package  BillingPackage @relation("BillingPackageToUserPackageRenewHistory", fields: [packageId], references: [id], onDelete: Restrict, map: "fk_uprh_package")
+
+  @@index([userId], name: "idx_uarh_user")
+  @@index([teamId], name: "idx_uarh_team")
+  @@index([cardInfoId], name: "idx_uarh_card_info")
+  @@index([packageId], name: "idx_uarh_package")
+  @@map("user_package_renew_histories")
+}
+
+model Token {
+  id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id     BigInt    @db.UnsignedBigInt
+  token       String?   @db.Text
+  expires     DateTime? @db.DateTime(0)
+  blacklisted Boolean?
+  type        String?   @db.VarChar(111)
+  created_at  DateTime? @default(now()) @db.DateTime(0)
+  updated_at  DateTime? @default(now()) @db.DateTime(0)
+
+  @@map("tokens")
+}
+
+model SendLogs {
+  to            String?        @db.VarChar(255)
+  id            BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  userId        BigInt?        @map("user_id") @db.UnsignedBigInt
+  teamId        BigInt?        @map("team_id") @db.UnsignedBigInt
+  from          String?        @db.VarChar(255)
+  body          String?        @db.Text
+  subject       String?        @db.Text
+  type          SendLogsType   @default(EMAIL)
+  provider_name String?        @db.VarChar(100)
+  status        SendLogsStatus @default(NEW)
+  sent_at       DateTime?
+  error_message String?        @db.Text
+  created_at    DateTime       @default(now()) @db.DateTime(0)
+  updated_at    DateTime       @default(now()) @db.DateTime(0)
+
+  @@map("send_logs")
+}
+
+// Stores global-user-specific settings
+model GlobalUserSetting {
+  id           BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  settingKey   String        @unique @map("setting_key") @db.VarChar(191)
+  settingValue String        @map("setting_value") @db.VarChar(191)
+  status       PackageStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  @@map("global_user_settings")
+}
+
+model StripeWebhookEvents {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  userId          BigInt?       @map("user_id") @db.UnsignedBigInt
+  json            Json
+  errorMsg        String?       @map("error_msg") @db.Text
+  status          WebhookStatus
+  stripeSignature String        @map("stripe_sigature")
+  stripeEventType String        @map("stripe_event_type")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@map("stripe_webhook_events")
+}
+
+model UserRequest {
+  id            BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  userId        BigInt?       @map("user_id") @db.UnsignedBigInt
+  type          RequestType   @default(CancelSubscription)
+  requestAt     DateTime      @map("request_at")
+  scheduleAt    DateTime?     @map("schedule_at")
+  requestBody   Json?
+  fileName      String?       @map("file_name") @db.VarChar(191)
+  forwardNumber String?       @map("forward_number") @db.VarChar(191)
+  status        RequestStatus @default(QUEUE)
+  message       String?
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  @@map("user_requests")
+}
+
+model UserRequestLog {
+  id            BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  userRequestId BigInt           @map("user_request_id")
+  userId        BigInt?          @map("user_id") @db.UnsignedBigInt
+  type          RequestType      @default(CancelSubscription)
+  requestData   Json?            @map("request_data")
+  message       String?
+  status        RequestLogStatus
+  campaignName  String?          @map("campaign_name") @db.VarChar(191)
+  virtualNumber String?          @map("virtual_number") @db.VarChar(191)
+  fileName      String?          @map("file_name") @db.VarChar(191)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  @@map("user_request_logs")
+}
+
+model UserHistory {
+  version_id             BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  id                     BigInt             @db.UnsignedBigInt // Reference to original user
+  parentId               BigInt?            @map("parent_id") @db.UnsignedBigInt
+  teamId                 BigInt?            @map("team_id") @db.UnsignedBigInt
+  status                 UserStatus         @default(ACTIVE)
+  firstName              String             @map("first_name") @db.VarChar(191)
+  lastName               String?            @map("last_name") @db.VarChar(191)
+  email                  String             @db.VarChar(191) // No @unique here
+  password               String             @db.VarChar(191)
+  rawPassword            String?            @map("raw_password") @db.VarChar(191)
+  phone                  String?            @db.VarChar(191)
+  currentCreditAmount    Decimal            @default(0.00) @map("current_credit_amount") @db.Decimal(12, 2)
+  roleId                 BigInt             @map("role_id") @db.UnsignedBigInt
+  autoRecharge           AutoRechargeStatus @default(YES)
+  autoRechargeAmount     Float              @default(25.00)
+  minimumCreditThreshold BigInt?            @default(10)
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+
+  @@index([id], name: "idx_user_histories_id")
+  @@index([parentId], name: "idx_user_histories_parent")
+  @@index([teamId], name: "idx_user_histories_team")
+  @@index([roleId], name: "idx_user_histories_role")
+  @@map("user_histories")
+}
+
+model BillingPackageHistory {
+  version_id           BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  id                   BigInt        @db.UnsignedBigInt
+  name                 String        @db.VarChar(191)
+  status               PackageStatus @default(ACTIVE)
+  cyclePeriod          CyclePeriod   @map("cycle_period")
+  chargeAmount         Decimal       @map("charge_amount") @db.Decimal(12, 2)
+  costPerVirtualNumber Decimal       @default(0.00) @map("cost_per_virtual_number") @db.Decimal(12, 2)
+  costPerCallMinute    Decimal       @default(0.00) @map("cost_per_call_minute") @db.Decimal(12, 2)
+  allowNegativeBalance Int           @default(0) @map("allow_negative_balance")
+  trialFreeCredit      Int           @default(0) @map("trial_free_credit")
+  maxUsers             Int?          @default(0) @map("max_users")
+  description          String?       @db.Text
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  @@index([id], name: "idx_bph_id")
+  @@map("billing_package_histories")
+}
+
+model UserPackageHistory {
+  version_id             BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  id                     BigInt             @db.UnsignedBigInt
+  userId                 BigInt             @map("user_id") @db.UnsignedBigInt
+  teamId                 BigInt?            @map("team_id") @db.UnsignedBigInt
+  packageId              BigInt             @map("package_id") @db.UnsignedBigInt
+  status                 PackageStatus      @default(ACTIVE)
+  startDate              DateTime           @map("start_date")
+  nextBillingDate        DateTime           @map("next_billing_date")
+  trialMode              AutoRechargeStatus @default(NO) @map("trial_mode")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+  message                String?            @map("message") @db.VarChar(255)
+  providerSubscriptionId String?            @map("provider_subscription_id") @db.VarChar(191)
+  trialStart             DateTime?          @map("trial_start") @db.DateTime(3)
+  trialEnd               DateTime?          @map("trial_end") @db.DateTime(3)
+
+  @@index([userId], name: "idx_uph_user_id")
+  @@index([teamId], name: "idx_uph_team_id")
+  @@index([packageId], name: "idx_uph_package_id")
+  @@index([id], name: "idx_uph_id")
+  @@map("user_package_histories")
+}
+
+model UserCardInfoHistory {
+  version_id   BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  id           BigInt        @db.UnsignedBigInt
+  userId       BigInt        @map("user_id") @db.UnsignedBigInt
+  teamId       BigInt?       @map("team_id") @db.UnsignedBigInt
+  cardNumber   String        @map("card_number") @db.VarChar(191)
+  customerId   String?       @map("customer_id") @db.VarChar(191)
+  token        String?       @db.VarChar(191)
+  cardBrand    String?       @map("card_brand") @db.VarChar(50)
+  cardExpMonth Int?          @map("card_exp_month")
+  cardExpYear  Int?          @map("card_exp_year")
+  status       PackageStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  @@index([userId], name: "idx_uchi_user_id")
+  @@index([teamId], name: "idx_uchi_team_id")
+  @@index([id], name: "idx_uchi_id")
+  @@map("user_card_info_histories")
+}
+
+model MysqlTriggerExecutionError {
+  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  triggerName   String    @map("trigger_name") @db.VarChar(100)
+  sourceTable   String    @map("source_table") @db.VarChar(100)
+  sourcePk      BigInt    @map("source_pk") @db.UnsignedBigInt
+  sourceVersion Int       @map("source_version")
+  errorMessage  String    @map("error_message") @db.Text
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime? @map("updated_at")
+
+  @@map("mysql_trigger_execution_errors")
+}
+
+model VirtualNumberHistory {
+  version_id              BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  id                      BigInt         @db.UnsignedBigInt
+  userId                  BigInt         @map("user_id") @db.UnsignedBigInt
+  teamId                  BigInt?        @map("team_id") @db.UnsignedBigInt
+  callFlowId              BigInt?        @map("call_flow_id") @db.UnsignedBigInt
+  forwardNumber           String?        @map("forward_number") @db.VarChar(191)
+  campaignName            String         @map("campaign_name") @db.VarChar(191)
+  virtualNumber           String         @map("virtual_number") @db.VarChar(191)
+  maturityThresholdValue  Decimal?       @map("maturity_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdValue Decimal?       @map("duplicate_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdUnit  DuplicateUnit? @map("duplicate_threshold_unit")
+  totalCalls              Int            @default(0) @map("total_calls")
+  totalRevenue            Decimal        @default(0.00) @map("total_revenue") @db.Decimal(12, 2)
+  totalCost               Decimal        @default(0.00) @map("total_cost") @db.Decimal(12, 2)
+  revenue                 Decimal        @default(0.00) @db.Decimal(12, 2)
+  cost                    Decimal        @default(0.00) @db.Decimal(12, 2)
+  sid                     String         @db.VarChar(191)
+  status                  VNStatus       @default(ACTIVE)
+  lastCallReceived        DateTime?      @map("last_call_received")
+  unrentStatus            YesNo          @default(NO) @map("unrent_status")
+  purchaseRequestId       BigInt?        @map("purchase_request_id") @db.UnsignedBigInt
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
+  nextBillingAt           DateTime       @map("next_billing_at")
+
+  @@index([id], name: "idx_vnh_id")
+  @@map("virtual_number_histories")
+}
+
+model CallFlowHistory {
+  version_id              BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  id                      BigInt   @db.UnsignedBigInt
+  userId                  BigInt   @map("user_id") @db.UnsignedBigInt
+  teamId                  BigInt?  @map("team_id") @db.UnsignedBigInt
+  name                    String?  @db.VarChar(191)
+  forwardNumber           String?  @map("forward_number") @db.VarChar(191)
+  maturityThresholdValue  Decimal? @map("maturity_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdValue Decimal? @map("duplicate_threshold_value") @db.Decimal(12, 2)
+  duplicateThresholdUnit  String?  @map("duplicate_threshold_unit") @db.VarChar(191)
+  totalCalls              Int      @default(0) @map("total_calls")
+  totalRevenue            Decimal  @default(0.00) @map("total_revenue") @db.Decimal(12, 2)
+  totalCost               Decimal  @default(0.00) @map("total_cost") @db.Decimal(12, 2)
+  revenue                 Decimal  @default(0.00) @db.Decimal(12, 2)
+  cost                    Decimal  @default(0.00) @db.Decimal(12, 2)
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  @@index([id], name: "idx_cfh_id")
+  @@map("call_flow_histories")
+}
+
+model CronJob {
+  id              BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  name            String
+  jobId           String        @unique @map("job_id")
+  status          WebhookStatus
+  lastProcessedAt DateTime      @map("last_processed_at")
+  nextProcessAt   DateTime      @map("next_process_at")
+  message         String
+  pattern         String
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@map("cron_jobs")
+}
+
+model AreaCodeCityState {
+  id          BigInt    @id @default(autoincrement())
+  areaCode    BigInt    @map("area_code")
+  cityName    String    @map("city_name") @db.VarChar(50)
+  stateName   String    @map("state_name") @db.VarChar(100)
+  postalCode  String?   @map("postal_code") @db.VarChar(20)
+  latitude    String?
+  longitude   String?
+  countryName String?   @map("country_name")
+  createdAt   DateTime? @map("created_at")
+  updatedAt   DateTime? @map("updated_at")
+
+  @@unique([areaCode, cityName, stateName], name: "area_city_state_unique")
+  @@map("area_code_city_states")
+}
+
+model SelectedPackage {
+  id        BigInt        @id @default(autoincrement())
+  userId    BigInt        @map("user_id") @db.UnsignedBigInt
+  teamId    BigInt?       @map("team_id") @db.UnsignedBigInt
+  packageId BigInt        @map("package_id") @db.UnsignedBigInt
+  status    PackageStatus @default(ACTIVE)
+  createdAt DateTime?     @map("created_at")
+  updatedAt DateTime?     @map("updated_at")
+
+  @@map("selected_package")
+}
+
+// Enums
+enum PackageStatus {
+  ACTIVE
+  INACTIVE
+  DELETED
+  TRIALING
+}
+
+enum CyclePeriod {
+  MONTH
+  YEAR
+  LIFETIME
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  DELETED
+  ARCHIVED
+  PENDING
+  NEED_TO_RESET_CREDENTIAL
+  CANCEL_SUB_REQUESTED
+  DEACTIVATE_ACC_REQUESTED
+}
+
+enum RoleStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TeamStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VNStatus {
+  ACTIVE
+  INACTIVE
+  DELETED
+  DELETE_REQUESTED
+}
+
+enum YesNo {
+  YES
+  NO
+}
+
+enum VNPReqStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+}
+
+enum DuplicateUnit {
+  MINUTE
+  HOUR
+  DAY
+  MONTH
+}
+
+enum CallStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  INVALID
+  DUPLIACTE
+  MATURED
+}
+
+enum PullStatus {
+  COMPLETE
+  INCOMPLETE
+  FAILED
+}
+
+enum TransactionType {
+  IN
+  OUT
+  REFUND
+}
+
+enum RechargeStatus {
+  SUCCESS
+  FAILED
+  PENDING
+}
+
+enum SendLogsType {
+  EMAIL
+  SMS
+}
+
+enum SendLogsStatus {
+  NEW
+  COMPLETED
+  FAILED
+}
+
+enum AutoRechargeStatus {
+  YES
+  NO
+}
+
+enum TransactionFor {
+  VirtualNumberPurchase
+  VirtualNumberRenew
+  Call
+  PackagePurchase
+  PackageRenew
+  AutoRecharge
+  ManualTopUp
+  VirtualNumberDelete
+  PackageTrailPeriod
+}
+
+enum WebhookStatus {
+  QUEUE
+  PROCESSING
+  PROCESSED
+  INVALID
+}
+
+enum RequestType {
+  BulkPurchase
+  BulkDelete
+  BulkVNAddToCallFlow
+  CancelSubscription
+  BulkPurchaseFromFile
+  DeactivateUser
+  ChangePackagePlan
+  SinglePurchase
+}
+
+enum RequestStatus {
+  QUEUE
+  PROCESSING
+  PROCESSED
+  ACTIVE
+  DELETED
+  FAILED
+  INVALID
+}
+
+enum RequestLogStatus {
+  QUEUE
+  SUCCESS
+  FAILED
+  INVALID
+  PROCESSING
+}

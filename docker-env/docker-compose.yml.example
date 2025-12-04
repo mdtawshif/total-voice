@@ -1,0 +1,96 @@
+version: "3"
+services:
+  total-voice:
+    container_name: total-voice-api
+    build:
+      context: ../
+      dockerfile: dev.Dockerfile
+    volumes:
+      - ./../:/app
+    user: node
+    ports:
+      - "6767:6767"
+    environment:
+      API_PORT: 6767
+      API_PREFIX: "api/total-voice"
+      API_BASE_URL: "https://api.total-voice.com/"
+      APP_ENVIRONMENT: "development"
+      APP_MAIN_DOMAIN: "total-voice.com"
+      DATABASE_URL: "mysql://root:root123@total-voice-mysql:3306/total_voice"
+      # Aws
+      AWS_BUCKET_NAME: "total-voice-media"
+      AWS_ACCESS_KEY_ID: ""
+      AWS_SECRET_ACCESS_KEY: ""
+      AWS_S3_PUBLIC_ENDPOINT: ""
+      AWS_REGION: "us-east-1"
+      # user content S3 env start
+      AWS_ACCESS_KEY_ID_CONTENT: Y56FCEMEW4C717N6NKrr
+      AWS_SECRET_ACCESS_KEY_CONTENT: tbqu47MR13UJmmHsfviFIw2qWZcne5CKx4UuplErr
+      AWS_REGION_CONTENT: us-east-1
+      S3_BUCKET_CONTENT: total-voice-media
+      S3_ENDPOINT_CONTENT: http://otz-hrm-seaweedfs-s3:8333
+      S3_PUBLIC_ENDPOINT_CONTENT: http://localhost:8333
+      S3_PUBLIC_MEDIA_ENDPOINT_CONTENT: http://localhost:8333
+      # Redis
+      REDIS_HOST: "total-voice-redis"
+      REDIS_PORT: 6379
+      REDIS_USE_PASSWORD: "yes"
+      REDIS_PASSWORD: "redisPassword"
+      # Bull
+      BULL_PRUNE_AGE_SECONDS: 86400
+      BULL_PRUNE_KEEP_COUNT: 2000
+      BULL_BOARD_USERNAME: root
+      BULL_BOARD_PASSWORD: root123
+      # Jwt
+      JWT_REFRESH_EXPIRATION_DAYS: 15
+      JWT_ACCESS_EXPIRATION_HOURS: 2
+      JWT_SECRET: "plN9hsQgWaUgS1@UdKQ5wMQ1nqeedeUJq"
+      # Default mail info
+      SYSTEM_SMTP_USER_NAME: ""
+      SYSTEM_SMTP_PASSWORD: ""
+      SYSTEM_SMTP_PORT: 587
+      SYSTEM_SMTP_HOST: ""
+      # Request Rate limit
+      THROTTLE_TTL: 60
+      THROTTLE_LIMIT: 200
+      PUBLIC_REQUEST_API_KEY: "lsUdKQ5wMQ1nqeedeUsdJq"
+      #Bulk Api
+      BULKVS_API_URL: "https://portal.bulkvs.com/api/v1.0"
+      BULKVS_API_USERNAME: "omer@hiseconsulting.com"
+      BULKVS_API_PASSWORD: "52db02fcc9f77054d45eb7fea28fbefc"
+      BULKVS_API_TOKEN: "b21lckBoaXNlY29uc3VsdGluZy5jb206NTJkYjAyZmNjOWY3NzA1NGQ0NWViN2ZlYTI4ZmJlZmM="
+
+    working_dir: /app
+    command: sh -c "pnpm install && npx prisma migrate deploy && pnpm run start:dev"
+    depends_on:
+      - total-voice-mysql
+      - total-voice-redis
+    stop_grace_period: 1s
+
+
+  total-voice-mysql:
+    image: mysql:8.0
+    container_name: total-voice-mysql
+    environment:
+      # NOTE: contains local development only credentials
+      MYSQL_DATABASE: total_voice
+      MYSQL_ROOT_PASSWORD: root123
+
+    volumes:
+      - /var/lib/total-voice-db-mysql/data:/var/lib/mysql
+    stop_grace_period: 1s
+  # Only for development
+  total-voice-adminer:
+    image: adminer
+    container_name: total-voice-adminer
+    links:
+      - total-voice-mysql:db
+    ports:
+      - 9089:8080
+    stop_grace_period: 1s
+  # Only for development
+  total-voice-redis:
+    image: redis
+    # NOTE: contains local development only credentials
+    command: "--requirepass redisPassword"
+    stop_grace_period: 1s
